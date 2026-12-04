@@ -841,7 +841,7 @@ def criar_despesa(
         qual está vinculada a despesa.
 
     Dependências:
-        * _conetar()
+        * _conectar()
         * criar_transacao()
     """
     #tratando a entrada de data
@@ -899,4 +899,41 @@ def criar_despesa(
         cursor.execute(query, valores_despesa)
         conn.commit()
         return cursor.lastrowid
+
+def procurar_despesa(id: int) -> dict | None:
+    """
+    Descrição: 
+        Procurar um despesa com base no id informado pelo usuário.
+
+    Dependências:
+        _conectar()
+    """
+
+    query = """
+        SELECT
+            d.id,
+            d.transacao,
+            d.forma_pagamento AS recurso_pagamento_id,
+            t.data,
+            p.nome,
+            t.descricao,
+            t.valor,
+            rp.recurso AS forma_pagamento,
+            d.tipo,
+            d.total_parcelas,
+            d.parcelas_pagas,
+            d.quitado,
+            d.relevancia,
+            d.classificacao
+        FROM Despesas d
+        JOIN Transacoes t ON d.transacao = t.id
+        JOIN Pessoas p ON t.operador = p.id
+        JOIN Recursos_de_Pagamento rp ON d.forma_pagamento = rp.id
+        WHERE d.id = ?
+    """
+
+    with closing(_conectar()) as conn:
+        cursor = conn.cursor()
+        resposta = cursor.execute(query, (id,)).fetchone()
+        return dict(resposta) if resposta else None
     
