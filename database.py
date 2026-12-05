@@ -447,68 +447,72 @@ def editar_transacao(
     valor: float | None = None,
     tipo: str | None = None     
  ) -> bool:
-    # Certifica que data seja um obj date, quando informada
-    if isinstance(data, str):
-        data = date.fromisoformat(data)    
-
-    # Verfica se a transação com o id informado existe no banco de dados
-    transacao = procurar_transacao(id)
-    campos_para_atualizar = []
-    params = []
-
-    if transacao:
-
-        # tratar entrada operador 
-        if operador: 
-            pessoa = procurar_pessoa(operador.strip())   
-            if not pessoa:
-                print(f"O operador {operador.strip()} não esta cadastrado na tabela Pessoas!")
-                return False
-
-            campos_para_atualizar.append("operador = ?")
-            params.append(pessoa["id"])
-
-        # tratando entrada descrição
-        if descricao:
-            campos_para_atualizar.append("descricao = ?")
-            params.append(descricao.strip())
-
-        # tratando a entrada data
-        if data:
-            campos_para_atualizar.append("data = ?")
-            params.append(data)
-
-        # trantando a entrada valor
-        if valor:
-            campos_para_atualizar.append("valor = ?")
-            params.append(valor)
-
-        # tratando entrada tipo
-        if tipo:
-            campos_para_atualizar.append("tipo = ?")
-            params.append(tipo.strip())
-
-        # Adicionando o id da clasura WHERE da query
-        params.append(id)
-
-        # Criando a query
-        query = f"""
-            UPDATE Transacoes
-            SET {", ".join(campos_para_atualizar)}
-            WHERE id = ?
-        """
-
-        # Atualizando as colunas da transação definida
-        with closing(_conectar()) as conn:
-            conn.execute(query, tuple(params))
-            conn.commit()
-            return True
+    """
+    Descrição:
+        Edita uma transação com referência no id informado, alterando os valores de campos informados na chamada de função.
         
+    Dependências:
+        *_conectar()
+        *procurar_transacao()
+        *procurar_pessoa()
+    """
 
-    else:
-        print(f"Não existe transação com ID {id}!")
+    # Verifica se a transação existe
+    if procurar_transacao(id) is None:
+        print(f"<Transacoes>: Não existe a transação de ID {id}.")
         return False
-     
+
+    # Caso o operador seja informado, verifica se ele esta cadastrado na tabela pessoa
+    operador_id = None
+    if operador is not None:
+        pessoa = procurar_pessoa(operador.strip())
+        if pessoa is None:
+            print(f"<Transacoes>: Operador {operador} não está cadastrado na tabela Pessoas")
+            return False
+        else:
+            operador_id = pessoa["id"]
+
+    # Caso a data seja informada, verifica se ela esta no formato correto
+    if isinstance(data, str):
+        try:
+            data = date.fromisoformat(data.strip())
+        except ValueError:
+            print(f"<Transacoes>: Data inválida '{data}'. Use o formato YYYY-MM-DD.")
+            return False
+
+    atributos_transacao = {
+       'operador': operador_id,
+       'descricao': descricao,
+       'data': data,
+       'valor': valor,
+       'tipo': tipo 
+    }
+
+    campos_atualizar_transacao = [campo for campo, entrada in atributos_transacao.items() if entrada is not None]
+    params_transacao = [atributos_transacao[campo] for campo in campos_atualizar_transacao]
+    params_transacao.append(id)
+    campos_atualizar_transacao_query = [f"{campo} = ?" for campo in campos_atualizar_transacao]
+
+    query_transacao = f"""
+        UPDATE Transacoes
+        SET {" , ".join(campos_atualizar_transacao_query)}
+        WHERE id = ?
+    """
+    
+    if campos_atualizar_transacao != []:
+        try:
+            with closing(_conectar()) as conn:
+                cursor = conn.cursor()
+                cursor.execute(query_transacao, params_transacao)
+                conn.commit()
+                return cursor.rowcount > 0
+        except sqlite3.Error as erro:
+            print(f"<Transacoes>: Erro ao atualizar tansação ID {id}: {erro}")
+            return False
+    else:
+        print("<Transacoes>: Nenhum campo foi informado.")
+        return True
+    
 
 def deletar_transacao(id:int) -> bool:
     "Retorna True se deletou com sucesso ou False se houve impedimento por chave estrangeira"
@@ -936,4 +940,101 @@ def procurar_despesa(id: int) -> dict | None:
         cursor = conn.cursor()
         resposta = cursor.execute(query, (id,)).fetchone()
         return dict(resposta) if resposta else None
+
+def editar_despesa(
+    id: int,
+    data: date | str | None = None,
+    operador: str | None = None,
+    descricao: str | None = None,
+    valor: float | None = None,
+    forma_pagamento: int | None = None,
+    tipo: str | None = None,
+    total_parcelas: int | None = None,
+    parcelas_pagas: int | None = None,
+    quitado: int | None = None,
+    relevancia: str | None = None,
+    classificacao: str | None = None,    
+)-> bool:
+    """
+    Descrição:
+        Com base no id fornecido pelo usuário e os valores de atributos informados, a função edita a despesa referênciada.
+    Dependência:
+        *conectar()
+        *procurar_despesa()
+        *procurar_pessoa()
+        *procurar_recurso_pagamento()
+        *editar_transacao()
+    """
+    # verifica se a despesa existe
+    despesa = procurar_despesa(id)
+    if despesa is None:
+        print(f"<Despesas>: Despesa com ID {id} não existe")
+        return False
+
+    # Verifica se operador existe e trata o resultado, caso ele seja informado.
+    if operador is not None:
+        if procurar_pessoa(operador.strip()) is None:
+            print(f"<Despesas>: Operador {operador} não esta cadastrado na tabela Pessoas.")
+            return False
+
+    # Verifica se a forma_pagamento existe, caso ele seja informado
+    if forma_pagamento is not None:
+        if procurar_recurso_pagamento(forma_pagamento) is None:
+            print(f"<Despesas>: A forma_pagamento {forma_pagamento} não esta cadastrado na tabela Recursos_de_Pagamento.")
+            return False
+
+    atributos_despesa = {
+        "forma_pagamento": forma_pagamento,
+        "tipo": tipo,
+        "total_parcelas": total_parcelas,
+        "parcelas_pagas": parcelas_pagas,
+        "quitado": quitado,
+        "relevancia": relevancia,
+        "classificacao": classificacao,
+    }
+
+    # Tratando a entrada de data
+    if isinstance(data, str):
+        try:
+            data = date.fromisoformat(data)
+        except ValueError:
+            print(f"<Transacoes>: Data inválida '{data}'. Use o formato YYYY-MM-DD.")
+            return False
+            
+    atributos_transacao ={
+        "id": despesa["transacao"],
+        "data": data,
+        "operador": operador,
+        "descricao": descricao,
+        "valor": valor
+    }
     
+    # Verifica os campos que possui entrada e criar uma lista
+    campos_atualizar_despesa = [campo for campo , entrada in atributos_despesa.items() if entrada is not None]
+    params_despesa = [atributos_despesa[campo] for campo in campos_atualizar_despesa]
+    params_despesa.append(id)
+    campos_atualizar_despesa_query = [f"{campo} = ?" for campo in  campos_atualizar_despesa]
+    
+    query_despesa = f"""
+        UPDATE Despesas
+        SET {" , ".join(campos_atualizar_despesa_query)}
+        WHERE id = ?
+    """
+    
+    if campos_atualizar_despesa:
+        try:
+            # atualizando atributos de despesa
+            with closing(_conectar()) as conn:
+                cursor = conn.cursor()
+                cursor.execute(query_despesa, params_despesa)
+                conn.commit()
+        except sqlite3.Error as erro:
+            print(f"<Despesas>: Erro ao atualizar despesa ID {id}: {erro}")
+            return False
+
+    # atualizando atributes de transação
+    transacao_atualizada = editar_transacao(**atributos_transacao)
+    if not transacao_atualizada:
+        return False
+
+    return True
