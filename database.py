@@ -76,6 +76,64 @@ def inicializar_banco() -> None:
 
 
 #======================================================================================================================
+# Funções auxiliares do CRUD de tabelas
+#======================================================================================================================
+def _tratar_filtro_operador(
+        operador: str | list[str] | tuple[str, ...] | None,
+        tabela_chamadora: str
+)-> tuple[bool, list[int]] | None:
+        
+    """
+    Descrição:
+        Valida o filtro de operador e converte o nome de operadores em IDs da tabela Pessoa.
+    
+    Retorno:
+        Tupla (valido, ids)        
+        - (True, [ids ...]) quando há IDs válidos para filtrar;
+        - (False, None) quando o filtro foi informado, mas todos foram invalidados e a função chamadora deve se encerrar.
+        - None quando nenhum valor de operador for informado e função chamadora deva continuar.
+
+    Dependências:
+        *procurar_pessoa()
+    """
+
+    # caso o operador não seja informado na função chamadora
+    if operador is None:
+        return None
+
+    if isinstance(operador, str):
+        lista_operadores = [operador]
+    elif isinstance(operador, (tuple, list)):
+        lista_operadores = list(operador)
+    else:
+        print(f"<{tabela_chamadora}>: O tipo de operador é inválido!")
+        return (False, None)
+
+    # Filtra apenas strings válidas e não vazias
+    valores_validos = [nome.strip() for nome in lista_operadores if isinstance(nome, str) and nome.strip()]
+
+    # Caso valores_validos for vazio
+    if not valores_validos:
+        print(f"<{tabela_chamadora}>: Operador(es) informado(s) são vazios ou inválidos!")
+        return (False, None)
+    
+    # Verifa se operador esta cadastrado na tabela pessoa e armazena o id
+    pessoas_id = []
+    for nome in valores_validos:
+        pessoa = procurar_pessoa(nome)
+        if pessoa is not None:
+            pessoas_id.append(pessoa["id"])
+        else:
+            print(f"<{tabela_chamadora}>: Operador '{nome}' não está cadastrado na tabela Pessoas!")
+
+    if not pessoas_id:
+        print(f"<{tabela_chamadora}>: Nenhum operador informado está cadastrado na tabela Pessoas.")
+        return (False, None)
+
+    return (True, pessoas_id)
+
+
+#======================================================================================================================
 # CRUD - Pessoas
 #======================================================================================================================
          
@@ -1038,3 +1096,55 @@ def editar_despesa(
         return False
 
     return True
+
+def listar_despesas(
+    # Parâmetros da tabela 'Transacoes'
+    operador: str | list[str] | tuple[str, ...] | None = None,
+    descricao: str | None = None,
+    data: date | str | None = None,    
+    valor: float | None = None, 
+    # Parâmetros compostos
+    data_inicial: date | str | None = None,
+    data_final: date | str | None = None,
+    valor_minimo: float | None = None,
+    valor_maximo: float | None = None,
+
+    # Parâmetro da tabela 'Despesas'
+    forma_pagamento: int | list[int] | tuple[int, ...] | None = None,
+    tipo: str | None = None,
+    total_parcelas: int | None = None,
+    parcelas_pagas: int | None = None,
+    quitado: bool | None = None,
+    relevancia: str | None = None,
+    classificacao : str | None = None,    
+)-> list[dict]:
+    """
+    Descrição:
+        Esta função retorna despesa com base nos parâmetros inseridos ou todos os registros se nenhum parâmetro for 
+        adicionado. 
+
+    Retorno:
+        Lista de dicionários
+
+    Observações:
+        Filtros exatos (data, valor) têm precedência sobre intervalos.
+
+    Dependências:
+        *_conectar()
+    """
+
+    #Verificações
+
+    # verifca operador e faz o devido tratamento e encerra a função caso necessário
+    operador_resultado = _tratar_filtro_operador(operador, "Despesas")
+
+    if operador_resultado is not None:
+        valido, pessoa_id = operador_resultado # os ids estão armazenados na pessoa_id
+        if not valido:
+            return []
+    else:
+        pessoa_id = None
+    
+   
+
+    
